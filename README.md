@@ -423,6 +423,12 @@ MODRINTH_PROJECTS=viaversion,multiverse-core,multiverse-portals,multiverse-inven
 
 On first start, Multiverse 5 converts its 4.x settings, worlds and portals by itself. Check with `mv list` and `mvp list` in the console.
 
+**Admins stay in survival in a Multiverse creative world.** Regular players get creative mode, but admins keep their hunger bar, can't fly and see the survival inventory. Multiverse only sets a world's gamemode for players without `mv.bypass.gamemode.<world>`, and a LuckPerms group with `*` (all permissions) has that bypass. Remove the bypass for the group, then have the admin leave the world and come back through the portal:
+
+```bash
+docker exec minecraft-server rcon-cli "lp group admin permission set mv.bypass.gamemode.* false"
+```
+
 **Java players get `Outdated server`.** Their client is newer than the server. Check that `viaversion` is in `MODRINTH_PROJECTS` and restart, so it updates to a build that knows the new version. If it says `Outdated client` instead, the player's game is older than the server: they should update, or you can add `viabackwards`.
 
 **Bedrock players get "Outdated Geyser proxy".** A new Bedrock version came out. Update Geyser (restart if it's in `PLUGINS`, otherwise run `./setup/paper-geyser.sh` again). GeyserMC usually supports new Bedrock versions within days. Run `geyser version` in the console to see the supported range.
