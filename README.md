@@ -44,6 +44,9 @@ Both use the same world data directory (`./data/`), so you can switch between th
 # Chunk pregenerator
 ./setup/paper-chunky.sh
 
+# Bedrock Edition crossplay (Switch, PlayStation, Xbox, phones, tablets)
+./setup/paper-geyser.sh
+
 # Restart to load plugins
 docker compose --profile paper restart minecraft-paper
 ```
@@ -51,6 +54,48 @@ docker compose --profile paper restart minecraft-paper
 **EssentialsX** adds utility commands: `/home`, `/sethome`, `/back`, `/spawn`, `/tpa`, etc.
 
 **Squaremap** web UI: `http://your-server:8080`
+
+### Bedrock Edition players (Geyser + Floodgate)
+
+[Geyser](https://geysermc.org) lets Bedrock Edition players (Switch, PlayStation, Xbox, iOS/Android, Windows Bedrock) join the Java server. [Floodgate](https://geysermc.org/wiki/floodgate/) lets them join with their Microsoft/Xbox account, without owning Java Edition. Bedrock players show up in game with a `.` prefix (e.g. `.Gamertag`).
+
+```bash
+./setup/paper-geyser.sh
+docker compose --profile paper up -d   # recreate so port 19132 is published
+```
+
+**Ports.** Geyser uses port 19132 over **both UDP and TCP**: current Geyser versions default to Bedrock's newer NetherNet transport, which needs a TCP "signaling" listener on the same port. `docker-compose.yml` publishes both, but you must also allow both in your hosting provider's firewall.
+
+**Running in Docker: set the public address.** Geyser tells players which address to connect to. Inside a container it only sees the container's internal IP, so set your server's public IP or hostname in `data/plugins/Geyser-Spigot/config.yml` (the file is created on first start), then restart:
+
+```yaml
+bedrock:
+  signaling:
+    advertise-addresses: ["203.0.113.10"]   # your server's public IP
+```
+
+**Bedrock version.** NetherNet needs Bedrock 26.40 or newer (fully supported from 26.50). Consoles and phones normally update automatically. To also accept older clients, set `transport: both` with a separate `webrtc-port` (e.g. 19133, which must also be published), so RakNet keeps 19132.
+
+**"Trust this server?" prompt.** With the default plain-HTTP signaling, each Bedrock player is asked once, on their first join, whether to trust the server. That's expected. Serving signaling over HTTPS removes it (see [Geyser: NetherNet HTTPS](https://geysermc.org/wiki/geyser/nethernet-https/)), but the certificate puts the hostname in public CT logs (see [Web map behind nginx](#web-map-behind-nginx-optional)).
+
+**Whitelist.** Bedrock players aren't covered by `WHITELIST` in `.env`. Have them try to join once (they'll be rejected), then add them with Floodgate's command. Use their gamertag without the `.` prefix:
+
+```bash
+docker exec minecraft-server rcon-cli --host 127.0.0.1 "fwhitelist add Gamertag"
+docker exec minecraft-server rcon-cli --host 127.0.0.1 "fwhitelist remove Gamertag"
+```
+
+**How each device connects:**
+
+| Device | How to join |
+|---|---|
+| iOS, Android, Windows (Bedrock) | Play → Servers → Add Server: your address, port 19132 |
+| Switch, PlayStation, Xbox | Consoles can't add custom servers, so use one of these: |
+| | **MCXboxBroadcast** (server-side): a bot Xbox account advertises the server; players friend it and join from the Friends/Worlds tab. Nothing to configure on each console. See [MCXboxBroadcast](https://github.com/MCXboxBroadcast/Broadcaster). |
+| | **BedrockConnect**: change the console's DNS, then pick the server from a menu. See [BedrockConnect](https://github.com/Pugmatt/BedrockConnect). |
+| | **LAN emulation app** (e.g. MCCompanion, BridgePlay) on a phone on the same Wi-Fi: the server appears as a LAN game. |
+
+See [Using Geyser with consoles](https://geysermc.org/wiki/geyser/using-geyser-with-consoles/).
 
 ## Fabric Setup
 
@@ -263,6 +308,7 @@ minecraft/
 ├── setup/
 │   ├── paper-squaremap.sh    # Squaremap web map
 │   ├── paper-essentials.sh   # EssentialsX admin commands
+│   ├── paper-geyser.sh       # Geyser + Floodgate (Bedrock crossplay)
 │   ├── paper-voicechat.sh    # Simple Voice Chat (Paper)
 │   ├── paper-chunky.sh       # Chunky pregenerator (Paper)
 │   ├── fabric-optimization.sh # Lithium, FerriteCore, etc.
@@ -297,6 +343,7 @@ Edit `.env` to customize:
 | 25565 | Minecraft server |
 | 8080 | Squaremap web UI (Paper), public unless `MAP_BIND=127.0.0.1` |
 | 8100 | BlueMap web UI (Fabric), public unless `MAP_BIND=127.0.0.1` |
+| 19132/udp + tcp | Geyser: Bedrock Edition players (Paper) |
 | 24454/udp | Simple Voice Chat |
 | 4326 | RCON web UI (optional, localhost only) |
 | 4327 | RCON websocket (optional, localhost only) |
@@ -392,6 +439,7 @@ In this setup only the game ports need to be public:
 | Port | Public? |
 |---|---|
 | 25565/tcp | Yes: Minecraft |
+| 19132/udp + tcp | Yes, if using Geyser: Bedrock Edition players |
 | 24454/udp | Yes: Simple Voice Chat |
 | 8080 / 8100 | Optional: web map (`MAP_BIND`) |
 | 4326 / 4327 | No: bound to localhost, use an SSH tunnel |
