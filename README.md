@@ -64,7 +64,13 @@ docker compose --profile paper restart minecraft-paper
 docker compose --profile paper up -d   # recreate so port 19132 is published
 ```
 
-**Ports.** Geyser uses port 19132 over **both UDP and TCP**: current Geyser versions default to Bedrock's newer NetherNet transport, which needs a TCP "signaling" listener on the same port. `docker-compose.yml` publishes both, but you must also allow both in your hosting provider's firewall.
+**Ports.** Geyser uses port 19132 over **both UDP and TCP**: current Geyser versions default to Bedrock's newer NetherNet transport, which needs a TCP "signaling" listener on the same port. `docker-compose.yml` publishes both, but you must also allow both as **inbound** rules in your hosting provider's firewall (e.g. Hetzner Cloud Firewall).
+
+If Bedrock players get "Connecting to external server" followed by "An error has occurred", traffic usually isn't reaching the server. Test from another machine. A timeout means a firewall is dropping it; "connection reset" or a reply means it reached Geyser:
+
+```bash
+nc -vz -w 5 your-server 19132   # TCP signaling port
+```
 
 **Running in Docker: set the public address.** Geyser tells players which address to connect to. Inside a container it only sees the container's internal IP, so set your server's public IP or hostname in `data/plugins/Geyser-Spigot/config.yml` (the file is created on first start), then restart:
 
@@ -78,12 +84,17 @@ bedrock:
 
 **"Trust this server?" prompt.** With the default plain-HTTP signaling, each Bedrock player is asked once, on their first join, whether to trust the server. That's expected. Serving signaling over HTTPS removes it (see [Geyser: NetherNet HTTPS](https://geysermc.org/wiki/geyser/nethernet-https/)), but the certificate puts the hostname in public CT logs (see [Web map behind nginx](#web-map-behind-nginx-optional)).
 
-**Whitelist.** Bedrock players aren't covered by `WHITELIST` in `.env`. Have them try to join once (they'll be rejected), then add them with Floodgate's command. Use their gamertag without the `.` prefix:
+**Whitelist.** Bedrock players aren't covered by `WHITELIST` in `.env`. Have them try to join once (they'll be refused), then run:
 
 ```bash
-docker exec minecraft-server rcon-cli --host 127.0.0.1 "fwhitelist add Gamertag"
-docker exec minecraft-server rcon-cli --host 127.0.0.1 "fwhitelist remove Gamertag"
+./setup/bedrock-whitelist.sh Gamertag
 ```
+
+The script finds the player's Floodgate UUID in the refusal line of the server log (`.Gamertag (00000000-0000-0000-0009-…) lost connection: You are not whitelisted`) and adds it with `fwhitelist add <uuid>`. The whitelist stays on throughout. The player then shows as `unknown` in `/whitelist list`, because they're matched by UUID.
+
+Floodgate's own `fwhitelist add Gamertag` command looks the name up in GeyserMC's global cache, which often doesn't know new players yet ("Unable to find user in our cache"). That's why the script uses the UUID from the log. To remove a player: `fwhitelist remove <uuid>`.
+
+Bedrock players appear with a `.` prefix in commands, e.g. `/tp .Gamertag SomeJavaPlayer`. Their Bedrock account is a separate player from any Java account they own, with its own inventory and position.
 
 **How each device connects:**
 
@@ -309,6 +320,7 @@ minecraft/
 │   ├── paper-squaremap.sh    # Squaremap web map
 │   ├── paper-essentials.sh   # EssentialsX admin commands
 │   ├── paper-geyser.sh       # Geyser + Floodgate (Bedrock crossplay)
+│   ├── bedrock-whitelist.sh  # Whitelist a Bedrock player by gamertag
 │   ├── paper-voicechat.sh    # Simple Voice Chat (Paper)
 │   ├── paper-chunky.sh       # Chunky pregenerator (Paper)
 │   ├── fabric-optimization.sh # Lithium, FerriteCore, etc.
