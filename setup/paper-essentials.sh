@@ -16,9 +16,18 @@ DOWNLOAD_URL=$(curl -s https://api.github.com/repos/EssentialsX/Essentials/relea
 if [ -n "$DOWNLOAD_URL" ]; then
   FILENAME=$(basename "$DOWNLOAD_URL")
   echo "Downloading $FILENAME..."
-  curl -L -o "$PLUGINS_DIR/$FILENAME" "$DOWNLOAD_URL"
-  # Remove old versions
-  find "$PLUGINS_DIR" -name "EssentialsX-*.jar" ! -name "$FILENAME" -delete 2>/dev/null || true
+  curl -sfL -o "$PLUGINS_DIR/$FILENAME.tmp" "$DOWNLOAD_URL"
+  # A truncated download leaves a broken jar that Paper rejects with
+  # "zip END header not found" — verify before installing.
+  if ! unzip -tq "$PLUGINS_DIR/$FILENAME.tmp" >/dev/null 2>&1; then
+    rm -f "$PLUGINS_DIR/$FILENAME.tmp"
+    echo "Error: Downloaded file is not a valid jar. Try again."
+    exit 1
+  fi
+  mv "$PLUGINS_DIR/$FILENAME.tmp" "$PLUGINS_DIR/$FILENAME"
+  # Remove old versions (from the source dir and the server's copied plugins dir).
+  # EssentialsX < 2.22 can't parse Minecraft 26.x version strings and fails to enable.
+  find "$PLUGINS_DIR" ./data/plugins -maxdepth 1 -name "EssentialsX-*.jar" ! -name "$FILENAME" -delete 2>/dev/null || true
   echo ""
   echo "EssentialsX downloaded to $PLUGINS_DIR/$FILENAME"
 else
