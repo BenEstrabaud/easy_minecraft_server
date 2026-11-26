@@ -80,6 +80,16 @@ services:
     environment:
       <<: *common-env
       TYPE: "PAPER"
+      # Auto-updated plugins from Modrinth: on every start the container downloads
+      # the newest build compatible with VERSION and cleans up old ones.
+      # ViaVersion lets newer Java clients join (see README). Add more in .env.
+      MODRINTH_PROJECTS: ${MODRINTH_PROJECTS:-viaversion}
+      # Auto-update Geyser + Floodgate (Bedrock crossplay) from GeyserMC on every
+      # start: uncomment instead of running setup/paper-geyser.sh. Keep at least
+      # one entry while enabled (an empty PLUGINS list removes managed plugins).
+      # PLUGINS: |
+      #   https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest/downloads/spigot
+      #   https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot
     ports:
       - "25565:25565"
       - "19132:19132/udp" # Geyser: Bedrock Edition players (setup/paper-geyser.sh)

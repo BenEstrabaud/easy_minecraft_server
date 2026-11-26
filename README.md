@@ -55,6 +55,24 @@ docker compose --profile paper restart minecraft-paper
 
 **Squaremap** web UI: `http://your-server:8080`
 
+### Auto-updating plugins and Java version compatibility
+
+A plain Paper server only accepts Java clients on **exactly** its version. The Minecraft Launcher updates to the newest release by default, so as soon as Mojang ships a new version, players get `Outdated server` and can't join until the server is upgraded.
+
+[ViaVersion](https://modrinth.com/plugin/viaversion) fixes that: it lets **newer** Java clients join an older server (e.g. 26.4 clients on a 26.3 server). It's installed by default through `MODRINTH_PROJECTS`. Those players won't see content the server doesn't have yet, and ViaVersion itself needs an update when a brand-new Minecraft version comes out (usually within days). Older clients still can't join; [ViaBackwards](https://modrinth.com/plugin/viabackwards) covers that, but it's rarely needed because the launcher keeps Java up to date. Geyser also relies on ViaVersion when the server isn't on the newest Java version.
+
+Plugins listed in `MODRINTH_PROJECTS` (in `.env`, comma-separated) are **downloaded fresh on every start**: the container picks the newest build compatible with `VERSION` and removes old ones. So after a new Minecraft or Bedrock release, a restart is usually all it takes to update them:
+
+```bash
+# .env: auto-update ViaVersion, the web map and voice chat
+MODRINTH_PROJECTS=viaversion,squaremap,simple-voice-chat:beta
+```
+
+- `:beta` allows beta builds, for projects whose builds for a new Minecraft version are only published as beta.
+- Don't also install these with the `setup/` scripts, or you'll manage the same plugin two ways.
+- For Geyser + Floodgate (published on GeyserMC's own site, not as Modrinth releases), uncomment the `PLUGINS` block in `docker-compose.yml` instead of running `setup/paper-geyser.sh`.
+- Not every plugin works this way: EssentialsX, for example, may not have a Modrinth build tagged for the newest Minecraft version, so it stays a manual install (`setup/paper-essentials.sh`).
+
 ### Bedrock Edition players (Geyser + Floodgate)
 
 [Geyser](https://geysermc.org) lets Bedrock Edition players (Switch, PlayStation, Xbox, iOS/Android, Windows Bedrock) join the Java server. [Floodgate](https://geysermc.org/wiki/floodgate/) lets them join with their Microsoft/Xbox account, without owning Java Edition. Bedrock players show up in game with a `.` prefix (e.g. `.Gamertag`).
@@ -347,6 +365,7 @@ Edit `.env` to customize:
 - `MAP_BIND` - Bind address for the web map port (default `0.0.0.0`, i.e. public). Set to `127.0.0.1` when serving the map through nginx (see [Web map behind nginx](#web-map-behind-nginx-optional))
 - `ENABLE_WHITELIST` - Enable whitelist (default: true)
 - `WHITELIST` - Comma-separated Minecraft usernames
+- `MODRINTH_PROJECTS` - Paper plugins auto-updated from Modrinth on every start (default: `viaversion`; see [Auto-updating plugins](#auto-updating-plugins-and-java-version-compatibility))
 
 ## Ports
 
@@ -396,7 +415,19 @@ docker logs --tail 100 minecraft-server | grep -E 'ERROR|Caused by'
 
 **`EssentialsX ... is not in valid version format`.** EssentialsX older than 2.22 can't parse Minecraft 26.x version numbers. Run `./setup/paper-essentials.sh` again.
 
-**After upgrading Minecraft:** run the setup scripts again to update plugins, check datapacks, then pin `VERSION` in `.env`.
+**Multiverse worlds won't load or portals don't teleport after upgrading to Minecraft 26.x.** The logs show `Can't load this world because the folder was deleted/moved` and `Portal ... has an invalid DESTINATION!`. Minecraft 26.x moves every extra world into the main world's folder (`data/world/dimensions/minecraft/<name>`), and Multiverse 4.x doesn't look there. The world data is still there. Upgrade to Multiverse 5: back up `data/plugins/Multiverse-*`, delete the old `Multiverse-*.jar` files from `paper/plugins/` and `data/plugins/`, add the plugins to `MODRINTH_PROJECTS`, and recreate the container (`docker compose --profile paper up -d`):
+
+```bash
+MODRINTH_PROJECTS=viaversion,multiverse-core,multiverse-portals,multiverse-inventories
+```
+
+On first start, Multiverse 5 converts its 4.x settings, worlds and portals by itself. Check with `mv list` and `mvp list` in the console.
+
+**Java players get `Outdated server`.** Their client is newer than the server. Check that `viaversion` is in `MODRINTH_PROJECTS` and restart, so it updates to a build that knows the new version. If it says `Outdated client` instead, the player's game is older than the server: they should update, or you can add `viabackwards`.
+
+**Bedrock players get "Outdated Geyser proxy".** A new Bedrock version came out. Update Geyser (restart if it's in `PLUGINS`, otherwise run `./setup/paper-geyser.sh` again). GeyserMC usually supports new Bedrock versions within days. Run `geyser version` in the console to see the supported range.
+
+**After upgrading Minecraft:** restart so auto-updated plugins refresh, run the setup scripts again for manually installed plugins, check datapacks, then pin `VERSION` in `.env`.
 
 ## Web map behind nginx (optional)
 
