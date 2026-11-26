@@ -1,5 +1,6 @@
 x-common-minecraft: &common-minecraft
-  image: itzg/minecraft-server:java21
+  # Minecraft 26.x requires Java 25
+  image: itzg/minecraft-server:java25
   container_name: minecraft-server
   restart: unless-stopped
   tty: true
@@ -81,7 +82,8 @@ services:
       TYPE: "PAPER"
     ports:
       - "25565:25565"
-      - "8080:8080"       # Squaremap web UI
+      # MAP_BIND=127.0.0.1 keeps the map off the internet (serve it via nginx instead)
+      - "${MAP_BIND:-0.0.0.0}:8080:8080"  # Squaremap web UI
       - "24454:24454/udp" # Simple Voice Chat
     volumes:
       - ./data:/data
@@ -98,7 +100,7 @@ services:
       TYPE: "FABRIC"
     ports:
       - "25565:25565"
-      - "8100:8100"       # BlueMap web UI
+      - "${MAP_BIND:-0.0.0.0}:8100:8100"  # BlueMap web UI
       - "24454:24454/udp" # Simple Voice Chat
     volumes:
       - ./data:/data
@@ -119,8 +121,10 @@ services:
         condition: service_healthy
         required: false
     ports:
-      - "4326:4326"
-      - "4327:4327"
+      # Localhost only: this UI is full console access. Reach it over an SSH
+      # tunnel (see README). Docker-published ports bypass ufw.
+      - "127.0.0.1:4326:4326"
+      - "127.0.0.1:4327:4327"
     environment:
       RWA_USERNAME: ${RWA_USERNAME:-admin}
       RWA_PASSWORD: ${RWA_PASSWORD:-changeme}

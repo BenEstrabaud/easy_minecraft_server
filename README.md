@@ -133,7 +133,13 @@ Note: `--host 127.0.0.1` is required because Minecraft RCON only listens on IPv4
 **Option 3: Web RCON (optional)**
 ```bash
 docker compose --profile paper --profile rcon up -d
-# Access at http://your-server:4326
+```
+
+The web RCON UI gives full console access, so it only listens on the server's localhost. Reach it from your machine through an SSH tunnel (both ports: the page and its websocket):
+
+```bash
+ssh -L 4326:127.0.0.1:4326 -L 4327:127.0.0.1:4327 your-server
+# then open http://localhost:4326
 ```
 
 ### Whitelist
@@ -272,7 +278,7 @@ minecraft/
 ## Configuration
 
 Edit `.env` to customize:
-- `VERSION` - Minecraft version
+- `VERSION` - Minecraft version. **Pin this after the first start** (e.g. `VERSION=26.3`). With `LATEST`, every restart can upgrade Minecraft and silently break plugins and datapacks. Never set it lower than a version the world has already run on. Changes only apply after `docker compose --profile paper up -d` (recreate), not `restart`.
 - `MEMORY` - JVM heap size
 - `VIEW_DISTANCE` / `SIMULATION_DISTANCE` - Chunk loading
 - `SEED` - World seed
@@ -280,6 +286,7 @@ Edit `.env` to customize:
 - `NETHER_BORDER` - Nether border diameter (default: 625, should be WORLD_BORDER/8)
 - `RCON_PASSWORD` - Minecraft RCON password (change this!)
 - `RWA_USERNAME` / `RWA_PASSWORD` - RCON web admin login
+- `MAP_BIND` - Bind address for the web map port (default `0.0.0.0`, i.e. public). Set to `127.0.0.1` when serving the map through nginx (see [Web map behind nginx](#web-map-behind-nginx-optional))
 - `ENABLE_WHITELIST` - Enable whitelist (default: true)
 - `WHITELIST` - Comma-separated Minecraft usernames
 
@@ -288,11 +295,11 @@ Edit `.env` to customize:
 | Port | Service |
 |---|---|
 | 25565 | Minecraft server |
-| 8080 | Squaremap web UI (Paper) |
-| 8100 | BlueMap web UI (Fabric) |
+| 8080 | Squaremap web UI (Paper), public unless `MAP_BIND=127.0.0.1` |
+| 8100 | BlueMap web UI (Fabric), public unless `MAP_BIND=127.0.0.1` |
 | 24454/udp | Simple Voice Chat |
-| 4326 | RCON web UI (optional) |
-| 4327 | RCON websocket (optional) |
+| 4326 | RCON web UI (optional, localhost only) |
+| 4327 | RCON websocket (optional, localhost only) |
 
 ## Useful Commands
 
@@ -313,13 +320,87 @@ docker compose --profile paper up -d
 docker stats minecraft-server
 ```
 
-## Firewall (Ubuntu)
+## Troubleshooting
+
+**Server stuck in a restart loop.** With `restart: unless-stopped` a server that fails during startup restarts forever, and nothing looks wrong from outside except that nobody can connect. Check:
 
 ```bash
-sudo ufw allow 25565/tcp   # Minecraft
-sudo ufw allow 8080/tcp    # Squaremap (Paper, if needed externally)
-sudo ufw allow 8100/tcp    # BlueMap (Fabric, if needed externally)
-sudo ufw allow 24454/udp   # Simple Voice Chat
-sudo ufw allow 4326/tcp    # RCON web UI (if needed externally)
-sudo ufw allow 4327/tcp    # RCON websocket (if needed externally)
+docker inspect -f '{{.RestartCount}}' minecraft-server   # anything large = crash loop
+docker logs --tail 100 minecraft-server | grep -E 'ERROR|Caused by'
+```
+
+**`Unbound values in registry ... minecraft:loot_table` / `Failed to load datapacks`.** A datapack is outdated for the current Minecraft version (common with Vanilla Tweaks packs after an upgrade). Move it out of `data/world/datapacks/`, start the server, then download a version of the pack for the new Minecraft version.
+
+**`Error loading plugin: zip END header not found`.** A plugin jar is corrupt or a failed download (check for a tiny file in `paper/plugins/`). Delete it from both `paper/plugins/` and `data/plugins/` and download it again.
+
+**Squaremap web UI (port 8080) not responding.** squaremap jars are built for one Minecraft version. Look for `This squaremap jar is built for Minecraft X` in the logs. Run `./setup/paper-squaremap.sh` again to get the matching build.
+
+**`EssentialsX ... is not in valid version format`.** EssentialsX older than 2.22 can't parse Minecraft 26.x version numbers. Run `./setup/paper-essentials.sh` again.
+
+**After upgrading Minecraft:** run the setup scripts again to update plugins, check datapacks, then pin `VERSION` in `.env`.
+
+## Web map behind nginx (optional)
+
+By default the web map is published straight to the internet on port 8080 (Squaremap) or 8100 (BlueMap). To serve it through an nginx reverse proxy on a subdomain instead, and keep it away from bots that scan the internet:
+
+1. Set `MAP_BIND=127.0.0.1` in `.env` and recreate the container (`docker compose --profile paper up -d`). The map port then only listens on localhost.
+2. Point a DNS record (or a `*.example.com` wildcard) at the server.
+3. Add an nginx site for the subdomain (example for Squaremap; use port 8100 for BlueMap):
+
+   ```nginx
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name map.example.com;
+
+       location / {
+           proxy_pass         http://127.0.0.1:8080;
+           proxy_http_version 1.1;
+           proxy_set_header   Host $host;
+           proxy_set_header   X-Real-IP $remote_addr;
+           proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+           add_header         X-Robots-Tag "noindex, nofollow" always;
+       }
+   }
+   ```
+
+4. Add a catch-all `default_server` that returns 404, so requests to the bare IP or an unknown hostname don't land on the map:
+
+   ```nginx
+   server {
+       listen 80 default_server;
+       listen [::]:80 default_server;
+       server_name _;
+       return 404;
+   }
+   # For 443, add a matching default_server with a self-signed cert and `return 404;`
+   ```
+
+**Why plain HTTP and no certificate?** Every publicly trusted TLS certificate (Let's Encrypt included) is published in public [Certificate Transparency](https://certificate.transparency.dev/) logs, hostname included. Scanners watch those logs and probe new hostnames within minutes. A subdomain served over plain HTTP, with no certificate, never appears there, and with a wildcard DNS record it isn't visible in DNS either. Internet-wide scanners only see the IP, which returns 404. This hides the map from automated scanning, but it isn't access control: anyone who has the URL can open it. If you need that, add `auth_basic` to the server block. A login sent over plain HTTP is unencrypted, so it then needs HTTPS too, which means the hostname becomes public.
+
+Don't run `certbot` for this hostname. Any hostname that has ever had a certificate is permanently in the logs, so if that happens, switch to a new name.
+
+## Firewall
+
+**Docker-published ports bypass ufw.** Docker writes its own iptables rules ahead of ufw, so a port published as `"8080:8080"` is reachable from the internet even if ufw doesn't allow it. `ufw deny` has no effect on it. To keep a container port private, either:
+
+- bind it to localhost in `docker-compose.yml` (`"127.0.0.1:8080:8080"`, or `MAP_BIND=127.0.0.1` for the web map), or
+- block it with your hosting provider's firewall (e.g. Hetzner Cloud Firewall, AWS security group), which sits in front of the server.
+
+In this setup only the game ports need to be public:
+
+| Port | Public? |
+|---|---|
+| 25565/tcp | Yes: Minecraft |
+| 24454/udp | Yes: Simple Voice Chat |
+| 8080 / 8100 | Optional: web map (`MAP_BIND`) |
+| 4326 / 4327 | No: bound to localhost, use an SSH tunnel |
+| 25575 | No: RCON is never published |
+
+ufw is still useful for services that run outside Docker (e.g. SSH, nginx):
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp      # nginx, if serving the map via a reverse proxy
+sudo ufw allow 443/tcp
 ```
