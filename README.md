@@ -415,6 +415,14 @@ docker logs --tail 100 minecraft-server | grep -E 'ERROR|Caused by'
 
 **`EssentialsX ... is not in valid version format`.** EssentialsX older than 2.22 can't parse Minecraft 26.x version numbers. Run `./setup/paper-essentials.sh` again.
 
+**Multiverse worlds won't load or portals don't teleport after upgrading to Minecraft 26.x.** The logs show `Can't load this world because the folder was deleted/moved` and `Portal ... has an invalid DESTINATION!`. Minecraft 26.x moves every extra world into the main world's folder (`data/world/dimensions/minecraft/<name>`), and Multiverse 4.x doesn't look there. The world data is still there. Upgrade to Multiverse 5: back up `data/plugins/Multiverse-*`, delete the old `Multiverse-*.jar` files from `paper/plugins/` and `data/plugins/`, add the plugins to `MODRINTH_PROJECTS`, and recreate the container (`docker compose --profile paper up -d`):
+
+```bash
+MODRINTH_PROJECTS=viaversion,multiverse-core,multiverse-portals,multiverse-inventories
+```
+
+On first start, Multiverse 5 converts its 4.x settings, worlds and portals by itself. Check with `mv list` and `mvp list` in the console.
+
 **Java players get `Outdated server`.** Their client is newer than the server. Check that `viaversion` is in `MODRINTH_PROJECTS` and restart, so it updates to a build that knows the new version. If it says `Outdated client` instead, the player's game is older than the server: they should update, or you can add `viabackwards`.
 
 **Bedrock players get "Outdated Geyser proxy".** A new Bedrock version came out. Update Geyser (restart if it's in `PLUGINS`, otherwise run `./setup/paper-geyser.sh` again). GeyserMC usually supports new Bedrock versions within days. Run `geyser version` in the console to see the supported range.
