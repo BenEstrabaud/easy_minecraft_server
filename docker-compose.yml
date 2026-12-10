@@ -82,8 +82,9 @@ services:
       TYPE: "PAPER"
       # Auto-updated plugins from Modrinth: on every start the container downloads
       # the newest build compatible with VERSION and cleans up old ones.
-      # ViaVersion lets newer Java clients join (see README). Add more in .env.
-      MODRINTH_PROJECTS: ${MODRINTH_PROJECTS:-viaversion}
+      # ViaVersion lets newer Java clients join (see README); SkinsRestorer lets
+      # players change their skin with /skin. Add more in .env.
+      MODRINTH_PROJECTS: ${MODRINTH_PROJECTS:-viaversion,skinsrestorer}
       # Auto-update Geyser + Floodgate (Bedrock crossplay) from GeyserMC on every
       # start: uncomment instead of running setup/paper-geyser.sh. Keep at least
       # one entry while enabled (an empty PLUGINS list removes managed plugins).
@@ -110,6 +111,10 @@ services:
     environment:
       <<: *common-env
       TYPE: "FABRIC"
+      # Auto-updated mods from Modrinth, like MODRINTH_PROJECTS on Paper.
+      # Fabric API is required by most mods (setup/fabric-optimization.sh no
+      # longer installs it); SkinsRestorer lets players change their skin with /skin.
+      MODRINTH_PROJECTS: ${FABRIC_MODRINTH_PROJECTS:-fabric-api,skinsrestorer}
     ports:
       - "25565:25565"
       - "${MAP_BIND:-0.0.0.0}:8100:8100"  # BlueMap web UI

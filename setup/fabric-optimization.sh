@@ -59,9 +59,10 @@ sys.exit(1)
 echo "=== Fabric Optimization Mods ==="
 echo ""
 
-# Fabric API is required by ServerCore and other mods
-download_mod "fabric-api" "Fabric API"
-echo ""
+# Fabric API (required by ServerCore and other mods) is auto-installed through
+# FABRIC_MODRINTH_PROJECTS in .env. A second copy here would make Fabric refuse
+# to start (duplicate mod), so remove manually downloaded ones.
+find "$MODS_DIR" -maxdepth 1 -name "fabric-api-*.jar" -delete 2>/dev/null || true
 download_mod "lithium" "Lithium"
 echo ""
 download_mod "ferrite-core" "FerriteCore"

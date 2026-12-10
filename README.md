@@ -55,6 +55,20 @@ docker compose --profile paper restart minecraft-paper
 
 **Squaremap** web UI: `http://your-server:8080`
 
+### Player skins (SkinsRestorer)
+
+[SkinsRestorer](https://modrinth.com/plugin/skinsrestorer) is installed by default on both Paper (`MODRINTH_PROJECTS`) and Fabric (`FABRIC_MODRINTH_PROJECTS`). Players can change their skin without changing it on their Mojang account:
+
+```
+/skin <player name>       # wear another player's skin
+/skin url <image url>     # skin from a PNG (e.g. a NameMC or MinecraftSkins link)
+/skin undo                # previous skin
+/skin clear               # back to your own skin
+/skins                    # browse skins in a menu
+```
+
+Every player gets these commands by default (`commands.forceDefaultPermissions` in `data/plugins/SkinsRestorer/config.yml`). The new skin is shown to other players right away; the player themselves may need to rejoin.
+
 ### Auto-updating plugins and Java version compatibility
 
 A plain Paper server only accepts Java clients on **exactly** its version. The Minecraft Launcher updates to the newest release by default, so as soon as Mojang ships a new version, players get `Outdated server` and can't join until the server is upgraded.
@@ -64,8 +78,8 @@ A plain Paper server only accepts Java clients on **exactly** its version. The M
 Plugins listed in `MODRINTH_PROJECTS` (in `.env`, comma-separated) are **downloaded fresh on every start**: the container picks the newest build compatible with `VERSION` and removes old ones. So after a new Minecraft or Bedrock release, a restart is usually all it takes to update them:
 
 ```bash
-# .env: auto-update ViaVersion, the web map and voice chat
-MODRINTH_PROJECTS=viaversion,squaremap,simple-voice-chat:beta
+# .env: auto-update ViaVersion, SkinsRestorer, the web map and voice chat
+MODRINTH_PROJECTS=viaversion,skinsrestorer,squaremap,simple-voice-chat:beta
 ```
 
 - `:beta` allows beta builds, for projects whose builds for a new Minecraft version are only published as beta.
@@ -144,6 +158,8 @@ See [Using Geyser with consoles](https://geysermc.org/wiki/geyser/using-geyser-w
 # Restart to load mods
 docker compose --profile fabric restart minecraft-fabric
 ```
+
+Fabric API and SkinsRestorer are installed automatically from Modrinth on every start through `FABRIC_MODRINTH_PROJECTS` in `.env`, which works like `MODRINTH_PROJECTS` on Paper. Don't put a second `fabric-api-*.jar` in `fabric/mods/`: Fabric refuses to start with duplicate mods.
 
 **BlueMap** web UI: `http://your-server:8100`
 
@@ -365,7 +381,8 @@ Edit `.env` to customize:
 - `MAP_BIND` - Bind address for the web map port (default `0.0.0.0`, i.e. public). Set to `127.0.0.1` when serving the map through nginx (see [Web map behind nginx](#web-map-behind-nginx-optional))
 - `ENABLE_WHITELIST` - Enable whitelist (default: true)
 - `WHITELIST` - Comma-separated Minecraft usernames
-- `MODRINTH_PROJECTS` - Paper plugins auto-updated from Modrinth on every start (default: `viaversion`; see [Auto-updating plugins](#auto-updating-plugins-and-java-version-compatibility))
+- `MODRINTH_PROJECTS` - Paper plugins auto-updated from Modrinth on every start (default: `viaversion,skinsrestorer`; see [Auto-updating plugins](#auto-updating-plugins-and-java-version-compatibility))
+- `FABRIC_MODRINTH_PROJECTS` - Same for Fabric mods (default: `fabric-api,skinsrestorer`)
 
 ## Ports
 
@@ -432,6 +449,8 @@ docker exec minecraft-server rcon-cli "lp group admin permission set mv.bypass.g
 **Java players get `Outdated server`.** Their client is newer than the server. Check that `viaversion` is in `MODRINTH_PROJECTS` and restart, so it updates to a build that knows the new version. If it says `Outdated client` instead, the player's game is older than the server: they should update, or you can add `viabackwards`.
 
 **Bedrock players get "Outdated Geyser proxy".** A new Bedrock version came out. Update Geyser (restart if it's in `PLUGINS`, otherwise run `./setup/paper-geyser.sh` again). GeyserMC usually supports new Bedrock versions within days. Run `geyser version` in the console to see the supported range.
+
+**Fabric won't start: `Mod 'Fabric API' (fabric-api) ... duplicate`.** Fabric API is now auto-installed through `FABRIC_MODRINTH_PROJECTS`; delete the old manually downloaded copies (`rm fabric/mods/fabric-api-*.jar data/mods/fabric-api-*.jar`) and restart; the container downloads a single fresh copy.
 
 **After upgrading Minecraft:** restart so auto-updated plugins refresh, run the setup scripts again for manually installed plugins, check datapacks, then pin `VERSION` in `.env`.
 
