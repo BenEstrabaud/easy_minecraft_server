@@ -44,6 +44,9 @@ Both use the same world data directory (`./data/`), so you can switch between th
 # Chunk pregenerator
 ./setup/paper-chunky.sh
 
+# Turn into mobs with /dp
+./setup/paper-disguise.sh
+
 # Bedrock Edition crossplay (Switch, PlayStation, Xbox, phones, tablets)
 ./setup/paper-geyser.sh
 
@@ -68,6 +71,27 @@ docker compose --profile paper restart minecraft-paper
 ```
 
 Every player gets these commands by default (`commands.forceDefaultPermissions` in `data/plugins/SkinsRestorer/config.yml`). The new skin is shown to other players right away; the player themselves may need to rejoin.
+
+### Mob disguises
+
+Players can turn into mobs, and everyone else sees the mob. Both versions are server-side only, so players don't install anything.
+
+| | Paper | Fabric |
+|---|---|---|
+| Install | `./setup/paper-disguise.sh` | `./setup/fabric-disguise.sh` |
+| Project | [DisguisePlugin](https://hangar.papermc.io/HistoryCat/disguise-plugin) | [Disguises](https://modrinth.com/mod/server-disguises) (alpha releases) |
+| Disguise | `/dp`, then pick a mob in the menu | `/disguise <mob>`, e.g. `/disguise sheep setColor RED` |
+| Back to normal | `/dp`, then the barrier button | `/undisguise` |
+| Config | `data/plugins/DisguisePlugin/config.yml` | `data/config/disguises.json` |
+
+The scripts write a config on first install that lets every player disguise themselves for free. To restrict it to admins, set `dp-mode: admin` on Paper or `"permLevelSelf": 2` on Fabric.
+
+On Paper, a disguise is more than a costume:
+
+- Players get the mob's health (a chicken has 4 hearts, a warden 250) and its powers: F uses the mob's ability, and some mobs can fly.
+- Ghast, wither and blaze disguises shoot real fireballs or skulls, which can damage builds and start fires while the `mob_griefing` gamerule is on. The creeper's explosion doesn't break blocks.
+- Hangar only lists the plugin for Minecraft 1.21.x. Version 1.0.0 was tested on 26.3; try it on a copy before upgrading Minecraft.
+- Stopping or restarting the server removes disguises cleanly. If it crashes, a disguised player can come back with the mob's health; leaving and rejoining fixes it.
 
 ### Auto-updating plugins and Java version compatibility
 
@@ -154,6 +178,9 @@ See [Using Geyser with consoles](https://geysermc.org/wiki/geyser/using-geyser-w
 
 # Chunk pregenerator
 ./setup/fabric-chunky.sh
+
+# Turn into mobs with /disguise
+./setup/fabric-disguise.sh
 
 # Restart to load mods
 docker compose --profile fabric restart minecraft-fabric
@@ -285,6 +312,7 @@ After migration, install Fabric equivalents for your plugins:
 ./setup/fabric-bluemap.sh       # Web map (replaces Squaremap)
 ./setup/fabric-voicechat.sh     # Voice chat (same mod, Fabric version)
 ./setup/fabric-chunky.sh        # Chunk pregenerator
+./setup/fabric-disguise.sh      # Mob disguises (replaces DisguisePlugin)
 docker compose --profile fabric restart minecraft-fabric
 ```
 
@@ -320,6 +348,7 @@ After migration, install Paper equivalents for your mods:
 ./setup/paper-squaremap.sh     # Web map (replaces BlueMap)
 ./setup/paper-voicechat.sh     # Voice chat (Paper version)
 ./setup/paper-chunky.sh        # Chunk pregenerator
+./setup/paper-disguise.sh      # Mob disguises (replaces Disguises)
 docker compose --profile paper restart minecraft-paper
 ```
 
@@ -357,10 +386,12 @@ minecraft/
 │   ├── bedrock-whitelist.sh  # Whitelist a Bedrock player by gamertag
 │   ├── paper-voicechat.sh    # Simple Voice Chat (Paper)
 │   ├── paper-chunky.sh       # Chunky pregenerator (Paper)
+│   ├── paper-disguise.sh     # DisguisePlugin (mob disguises, Paper)
 │   ├── fabric-optimization.sh # Lithium, FerriteCore, etc.
 │   ├── fabric-bluemap.sh     # BlueMap web map
 │   ├── fabric-voicechat.sh   # Simple Voice Chat (Fabric)
 │   ├── fabric-chunky.sh      # Chunky pregenerator (Fabric)
+│   ├── fabric-disguise.sh    # Disguises (mob disguises, Fabric)
 │   ├── common-datapacks.sh   # Vanilla datapacks
 │   ├── migrate-paper-to-fabric.sh  # Paper → Fabric migration
 │   └── migrate-fabric-to-paper.sh  # Fabric → Paper migration
